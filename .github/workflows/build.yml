@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'Bunny-Nexus-10-Offline-Source.zip'
+      - 'Bunny-Nexus-*-Offline*.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -51,13 +51,19 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Validate and extract source archive
+      - name: Locate and validate latest Bunny source archive
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          archive="$GITHUB_WORKSPACE/Bunny-Nexus-10-Offline-Source.zip"
-          test -s "$archive" || { echo "Source archive missing"; exit 1; }
+          archive="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'Bunny-Nexus-*-Offline*.zip' -printf '%f\n' | sort -V | tail -n 1)"
+          if [[ -z "$archive" ]]; then
+            echo "::error::No Bunny-Nexus offline source archive found in repository root."
+            exit 1
+          fi
+          archive="$GITHUB_WORKSPACE/$archive"
+          echo "Building source archive: $(basename "$archive")"
+          test -s "$archive"
           unzip -tq "$archive"
           project_dir="$RUNNER_TEMP/bunny-nexus-project"
           mkdir -p "$project_dir"
