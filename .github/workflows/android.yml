@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'Bunny-Nexus-10-Offline-Source.zip'
+      - 'Bunny-Nexus-*-Offline*.zip'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -51,22 +51,28 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Validate and extract Bunny source
+      - name: Locate and validate latest Bunny source archive
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          archive="$GITHUB_WORKSPACE/Bunny-Nexus-10-Offline-Source.zip"
-          test -s "$archive" || { echo "Source archive missing"; exit 1; }
+          archive="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'Bunny-Nexus-*-Offline*.zip' -printf '%f\n' | sort -V | tail -n 1)"
+          if [[ -z "$archive" ]]; then
+            echo "::error::No Bunny-Nexus offline source archive found in repository root."
+            exit 1
+          fi
+          archive="$GITHUB_WORKSPACE/$archive"
+          echo "Building source archive: $(basename "$archive")"
+          test -s "$archive"
           unzip -tq "$archive"
-          project_dir="$RUNNER_TEMP/bunny-nexus-source"
+          project_dir="$RUNNER_TEMP/bunny-nexus-project"
           mkdir -p "$project_dir"
           unzip -q "$archive" -d "$project_dir"
           test -f "$project_dir/settings.gradle.kts"
           test -f "$project_dir/app/build.gradle.kts"
           echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
 
-      - name: Run tests and build APK
+      - name: Run unit tests and assemble debug APK
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.dir }}
@@ -78,7 +84,7 @@ jobs:
           sha256sum "$apk"
           ls -lh "$apk"
 
-      - name: Upload APK artifact
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: bunny-nexus-debug-apk
