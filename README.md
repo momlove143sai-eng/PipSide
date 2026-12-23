@@ -1,14 +1,11 @@
-# PipSide — Bunny Nexus 10
+# PipSide — Bunny Nexus
 
-The repository is prepared for the Bunny Nexus 10 offline source build.
+## Android build
 
-## Build Bunny Nexus 10
+The GitHub Actions workflows discover the highest-version `Bunny-Nexus-*-Offline*.zip` source archive in the repository root. They validate the ZIP, extract it into a clean temporary directory, run `testDebugUnitTest` and `assembleDebug`, and upload the APK artifact only when the build succeeds.
 
-1. Upload `Bunny-Nexus-10-Offline-Source.zip` to the repository root.
-2. Commit it to `main`.
-3. GitHub Actions automatically runs **Bunny Android CI**.
-4. The workflow validates and extracts the source archive, runs `testDebugUnitTest` and `assembleDebug`, then uploads the `bunny-debug-apk` artifact.
+To build manually, open GitHub Actions and run **Build APK** or **Bunny Android CI**. No version-specific archive name is hard-coded in the workflow.
 
-The previous workflows that attempted to run the missing `scripts/fetch-models.sh` command are disabled. The offline source package does not require model downloads or API keys.
+The current source package is `Bunny-Nexus-11-Forge-Offline.zip`. Offline app features do not require a cloud API key.
 
-A successful Kotlin-only local smoke test is not the same as a successful Android APK build. Use the GitHub Actions result as the APK build verification.
+A successful archive check or Kotlin smoke test is not the same as a successful Android APK build. Treat the APK as verified only after the Gradle test and assemble steps pass and the APK artifact is present.
