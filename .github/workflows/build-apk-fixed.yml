@@ -23,7 +23,13 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for archive in *.zip; do
+          archives=( *.zip )
+          if (( ${#archives[@]} == 0 )); then
+            echo "::error::No ZIP archive found at repository root."
+            find . -maxdepth 3 -type f | sort | head -250
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
             if unzip -Z1 "$archive" | grep -Eq '(^|/)gradlew$'; then
               echo "Extracting Android project from $archive"
               unzip -oq "$archive"
@@ -35,8 +41,8 @@ jobs:
           elif [[ -f ./PipSide/gradlew && -f ./PipSide/settings.gradle.kts ]]; then
             project_dir="PipSide"
           else
-            echo "::error::Android project not found. Expected gradlew and settings.gradle.kts at repository root or inside PipSide/."
-            find . -maxdepth 3 -type f | sort | head -250
+            echo "::error::Android project not found after ZIP extraction."
+            find . -maxdepth 4 -type f | sort | head -300
             exit 1
           fi
           echo "project_dir=$project_dir" >> "$GITHUB_OUTPUT"
@@ -61,28 +67,28 @@ jobs:
           test -s gradle/wrapper/gradle-wrapper.properties
           ./gradlew --version
 
-      # The app downloads its optional ~550 MB AI model on the phone.
-      # It is not required to compile the APK. Do not download it in CI.
-      - name: Build debug APK
+      # The model is downloaded by the app on the phone, not during CI.
+      # Include the optional MediaPipe runtime in this APK build.
+      - name: Build debug APK with on-device AI runtime
         working-directory: ${{ steps.project.outputs.project_dir }}
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/gradle-build.log"
+          ./gradlew :app:assembleDebug -PwithLlm=true --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/gradle-build.log"
 
       - name: Run unit tests
         if: always()
         continue-on-error: true
         working-directory: ${{ steps.project.outputs.project_dir }}
         shell: bash
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew :app:testDebugUnitTest -PwithLlm=true --no-daemon --stacktrace
 
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: BunnyBuddy-v10-debug
-          path: ${{ steps.project.outputs.project_dir }}/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.project.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -93,7 +99,6 @@ jobs:
           name: BunnyBuddy-build-diagnostics
           path: |
             gradle-build.log
-            ${{ steps.project.outputs.project_dir }}/app/build/reports/tests/testDebugUnitTest/
-            ${{ steps.project.outputs.project_dir }}/app/build/reports/problems/
+            ${{ steps.project.outputs.project_dir }}/app/build/reports/
           if-no-files-found: ignore
           retention-days: 14
